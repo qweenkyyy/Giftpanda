@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Как встроить кейсы GiftPanda</title>
+</head>
+<body>
+  <h1>Пример подключения кейсов</h1>
+  <p>Баланс: <strong id="balance">1500</strong> игровых монет</p>
+  <label for="case">Кейс:</label>
+  <select id="case"></select>
+  <button id="open" type="button">Открыть</button>
+  <p id="status" role="status"></p>
+  <h2>Инвентарь</h2>
+  <ul id="inventory"></ul>
+
+  <script src="./giftpanda-data.js"></script>
+  <script src="./giftpanda-engine.js"></script>
+  <script>
+    const game = window.GiftPanda;
+    const select = document.querySelector('#case');
+    const status = document.querySelector('#status');
+    const inventory = document.querySelector('#inventory');
+    let balance = game.START_BALANCE;
+    const gifts = [];
+
+    for (const box of game.cases) {
+      select.add(new Option(`${box.name} — ${box.price} монет`, box.id));
+    }
+
+    function update() {
+      document.querySelector('#balance').textContent = balance;
+      inventory.replaceChildren();
+      for (const gift of gifts) {
+        const row = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `Обменять за ${game.priceOfGift(gift.asset)} монет`;
+        button.addEventListener('click', () => {
+          const i = gifts.indexOf(gift);
+          if (i < 0) return; // Обменять один подарок можно только один раз.
+          const sale = game.exchangeGiftForCoins(gift.asset, balance);
+          if (!sale.ok) return;
+          gifts.splice(i, 1);
+          balance = sale.balance;
+          status.textContent = `Начислено ${sale.coins} монет`;
+          update();
+        });
+        row.append(`${gift.name} `, button);
+        inventory.append(row);
+      }
+    }
+
+    document.querySelector('#open').addEventListener('click', () => {
+      const result = game.openCaseWithCoins(select.value, balance);
+      if (!result.ok) {
+        status.textContent = result.error === 'insufficient-coins' ? 'Не хватает монет' : 'Кейс недоступен';
+        return;
+      }
+      balance = result.balance; // Стоимость уже вычтена — не списывай её второй раз.
+      gifts.push(result.prize);
+      status.textContent = `Выпал подарок: ${result.prize.name}`;
+      update();
+    });
+  </script>
+</body>
+</html>
