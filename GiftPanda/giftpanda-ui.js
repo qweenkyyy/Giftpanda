@@ -25,7 +25,7 @@
       }
     }catch(e){} return fresh();
   }
-  let state=load(), tab='cases', caseId=DEFAULT_CASE, lootMode='telegram', upgradeId=null, targetIndex=0, contractIds=[], busy=false, toastTimer;
+  let state=load(), tab='cases', caseId=DEFAULT_CASE, lootMode='telegram', caseScreen=false, catalogScroll=0, classicOpen=false, upgradeId=null, targetIndex=0, contractIds=[], busy=false, toastTimer;
   function save(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({balance:state.balance,gifts:state.gifts.map(({id,asset,tier})=>({id,asset,tier}))}));}catch(e){}}
   function h(text){return String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   function uid(){return globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);}
@@ -34,7 +34,7 @@
   function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600);}
   function updateHeader(){ $('balance').textContent=fmt(state.balance);$('balance-coin').innerHTML=coinIcon;$('balance').parentElement.parentElement.title=`Ігровий баланс · ${fmt(state.balance/COINS_PER_GRAM)} GRAM у демо`; $('bag-count').textContent=state.gifts.length;document.querySelectorAll('.nav [data-tab]').forEach(x=>{x.classList.toggle('active',x.dataset.tab===tab);if(x.dataset.tab===tab)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});}
   function activeCase(){const c=cases.find(c=>c.id===caseId);return lootMode==='fantasy'&&c.fantasy?c.fantasy:c;}
-  function tile(gift){return `<div class="tile" style="--tint:${rarity[gift.tier].tint}">${giftArt(gift)}<span>${h(giftName(gift))}</span></div>`;}
+  function tile(gift){return `<div class="tile" data-asset="${gift.asset}" style="--tint:${rarity[gift.tier].tint}">${giftArt(gift)}<span>${h(giftName(gift))}</span></div>`;}
 
   // Векторні обкладинки: працюють офлайн, без сторонніх картинок.
   function caseArt(c){
@@ -83,16 +83,64 @@
     return giftArt({asset:c.art});
   }
   const caseTheme = c => c.theme ? `--season-highlight:${c.theme[0]};--season-border:${c.theme[0]}65;--season-bg:${c.theme[1]};--season-button:${c.theme[2]};--glow:${c.glow};` : '';
-  function caseCard(x){return `<button type="button" class="case ${x.id===caseId?'active':''} ${x.season?'case-season '+x.season:''} ${x.theme?'custom-season':''}" data-case="${x.id}" aria-pressed="${x.id===caseId}" aria-controls="case-panel" style="--glow:${x.glow};${caseTheme(x)}"><span class="case-tag">${x.tag}</span><div class="case-art">${caseArt(x)}</div><div class="case-foot"><span class="case-name">${x.name}</span><span class="price">${coins(x.price)}</span></div></button>`;}
-  function renderCases(){let c=activeCase();const featured=cases.filter(x=>x.theme),winter=cases.filter(x=>x.season&&!x.theme),classic=cases.filter(x=>!x.season);return `
-    <div class="hero"><div class="eyebrow">GIFT PANDA · DEMO</div><h1>Відкрий удачу!</h1><p>Крути кейси з колекційними подарунками Telegram.</p><div class="hero-art" aria-hidden="true">🎁</div></div>
+  const caseScenes = {
+    starter: ['#dac2ff','#331e4f','#6b40b5','ПЕРШИЙ КЕЙС','Почни колекцію зі знайомих подарунків Telegram.','✧'],
+    neon: ['#a7f7ff','#132e56','#2066a1','НЕОНОВА СЕРІЯ','Яскраві подарунки з неонової вітрини.','⚡'],
+    panda: ['#b2f6d2','#174237','#267b64','ВИБІР ПАНДИ','Добірка подарунків із колекції GiftPanda.','❋'],
+    royal: ['#ffe2a1','#493126','#955818','КОРОЛІВСЬКИЙ СЕЙФ','Рідкісні призи під золотим замком.','♛'],
+    snow: ['#a9eeff','#1a3e61','#2a659e','КРИЖАНА СЕРІЯ','Зимова добірка під крижаною кришкою.','❄'],
+    santa: ['#ffd9a3','#56263c','#a1384e','МІШОК САНТИ','Святкові подарунки, дзвіночки й сюрпризи.','✦'],
+    elf: ['#ffd4ae','#493037','#9c4947','ІМБИР І КАРАМЕЛЬ','Подарунки просто з майстерні ельфів.','✶'],
+    pandagift: ['#b3f5c2','#194237','#23765b','ПАНДА-СЕРІЯ','Зазирни під ялинку: панда вже сховала подарунки.','❋'],
+    aurora: ['#a9faee','#22385b','#4a57a7','ПІВНІЧНЕ СЯЙВО','Зимові подарунки під хвилями полярного сяйва.','✧'],
+    midnight: ['#ffeab1','#4b2b61','#8b4386','КОНФЕТІ І ЗОЛОТО','Опівнічна добірка з блискучими рідкісними призами.','✹']
+  };
+  const sceneTheme = c => {
+    const [accent,ink,mid] = caseScenes[c.id];
+    return `--case-light:${accent};--case-ink:${ink};--case-mid:${mid};--case-glow:${accent}4d;`;
+  };
+  function caseCard(x){return `<button type="button" class="case ${x.season?'case-season '+x.season:''} ${x.theme?'custom-season':''}" data-case="${x.id}" style="--glow:${x.glow};${caseTheme(x)}"><span class="case-tag">${x.tag}</span><div class="case-art">${caseArt(x)}</div><div class="case-foot"><span class="case-name">${x.name}</span><span class="price">${coins(x.price)}</span></div></button>`;}
+  function renderCases(){
+    const featured=cases.filter(x=>x.theme),winter=cases.filter(x=>x.season&&!x.theme),classic=cases.filter(x=>!x.season);
+    return `
+    <div class="hero"><div class="eyebrow">GIFT PANDA · DEMO</div><h1>Відкрий удачу!</h1><p>Обери кейс, щоб переглянути подарунки й запустити рулетку.</p><div class="hero-art" aria-hidden="true">🎁</div></div>
     <div class="market-lead"><span>${telegramGifts.length} подарунків Telegram · ціни Getgems від ${MARKET_DATE}</span><button data-tab="market">Ринок ↗</button></div>
     <div class="section-title winter-title"><div><div class="eyebrow">ЗИМОВА КОЛЕКЦІЯ</div><h2>Новорічні кейси</h2></div><small>${featured.length+winter.length} кейсів</small></div>
     <div class="cases-grid festival-grid">${[...featured,...winter].map(caseCard).join('')}</div>
-    <details class="classic-cases" ${c.season?'':'open'}><summary>Класичні кейси · ${classic.length}</summary><div class="cases-grid">${classic.map(caseCard).join('')}</div></details>
-    <section id="case-panel" class="panel ${c.season?'season-panel '+c.season:''} ${c.theme?'custom-season':''}" style="${caseTheme(c)}"><div class="section-title"><h3>${c.name}</h3><small>${c.gifts.length} подарунків</small></div>${(c.fantasy||!c.priceBased)?`<div class="loot-toggle" role="group" aria-label="Набір подарунків"><button type="button" data-loot="telegram" aria-pressed="${c.priceBased}">Подарунки Telegram</button><button type="button" data-loot="fantasy" aria-pressed="${!c.priceBased}">Авторські подарунки</button></div>`:'<div class="loot-label">Подарунки Telegram</div>'}<div class="roulette" id="roulette"><div class="needle"></div><div class="track" id="track">${[...c.gifts,...c.gifts].map(tile).join('')}</div></div>
-    <button class="primary" data-action="open" ${state.balance<c.price?'disabled':''}>${c.priceBased?`Відкрити · ${coins(c.price)}`:'Відкрити безкоштовно'}</button><div class="notice" id="roll-notice" aria-live="polite">${state.balance<c.price?'Недостатньо монет. Обміняй подарунок або обери дешевший кейс.':c.priceBased?'Один кейс — один подарунок':'Колекційні подарунки без ринкової ціни'}</div>
-    <details class="odds" open><summary>Подарунки, ціни та шанси</summary><div class="odds-list">${c.gifts.map((x,i)=>`<div class="odds-row">${giftArt(x)}<div class="gift-info"><b>${h(giftName(x))}</b>${giftStory(x)?`<span class="gift-story">${h(giftStory(x))}</span>`:`${floor(x)}${originalLink(x,true)}`}</div><span class="value">${x.value?coins(x.value):'—'}</span><span class="chance">${chance(c.weights[i])}</span></div>`).join('')}</div><p class="hint">${c.priceBased?`Чим вища мінімальна ціна колекції на Getgems, тим менший шанс у цьому кейсі. 100 монет за 1 GRAM. Ціна кейсу — середня вартість призів з урахуванням шансів. Знімок від ${MARKET_DATE}, не ціни в реальному часі.`:'Авторські подарунки не мають ринкової ціни. Їх можна зібрати, але не можна обміняти на монети.'} Шанси разом 100%.</p></details></section>`;}
+    <details class="classic-cases" ${classicOpen?'open':''}><summary>Класичні кейси · ${classic.length}</summary><div class="cases-grid">${classic.map(caseCard).join('')}</div></details>`;
+  }
+  function renderCaseRoom(){
+    const base=cases.find(x=>x.id===caseId), c=activeCase(), [, , ,label,description,symbol]=caseScenes[c.id];
+    const affordable=state.balance>=c.price;
+    return `<article class="case-room" data-room="${c.id}" id="case-panel" style="${sceneTheme(c)}" aria-labelledby="case-title">
+      <button class="room-back" type="button" data-action="case-back">← Усі кейси</button>
+      <div class="case-marquee" id="case-marquee">
+        <div class="case-banner" aria-hidden="true"><i></i><i></i><i></i><span>${symbol}</span></div>
+        <div class="case-intro"><div class="eyebrow">${label}</div><h1 id="case-title" tabindex="-1">${h(c.name)}</h1><p>${description}</p></div>
+        <div class="case-display" id="case-display" aria-hidden="true">${caseArt(c)}</div>
+      </div>
+      <div class="case-deck">
+        <div class="deck-title"><span>РУЛЕТКА</span><span>${c.gifts.length} подарунків у наборі</span></div>
+        ${base.fantasy?`<div class="loot-toggle" role="group" aria-label="Набір подарунків"><button type="button" data-loot="telegram" aria-pressed="${c.priceBased}">Подарунки Telegram</button><button type="button" data-loot="fantasy" aria-pressed="${!c.priceBased}">Авторські подарунки</button></div>`:''}
+        <div class="roulette" id="roulette" aria-hidden="true"><div class="needle"></div><div class="track" id="track">${[...c.gifts,...c.gifts].map(tile).join('')}</div></div>
+        <button class="primary case-open" type="button" data-action="open" ${affordable?'':'disabled'}>${c.priceBased?`Відкрити · ${coins(c.price)}`:'Відкрити безкоштовно'}</button>
+        <div class="notice" id="roll-notice" role="status">${affordable?'Один кейс — один подарунок.':'Недостатньо монет. Обери дешевший кейс або обміняй подарунок.'}</div>
+      </div>
+      <details class="odds room-odds" open><summary>Подарунки, ціни та шанси</summary><div class="odds-list">${c.gifts.map((x,i)=>`<div class="odds-row">${giftArt(x)}<div class="gift-info"><b>${h(giftName(x))}</b>${giftStory(x)?`<span class="gift-story">${h(giftStory(x))}</span>`:`${floor(x)}${originalLink(x,true)}`}</div><span class="value">${x.value?coins(x.value):'—'}</span><span class="chance">${chance(c.weights[i])}</span></div>`).join('')}</div>
+      <p class="hint">${c.priceBased?`Чим вища мінімальна ціна колекції на Getgems, тим менший шанс у цьому кейсі. 100 монет за 1 GRAM. Ціна кейсу — середня вартість призів з урахуванням шансів. Знімок від ${MARKET_DATE}, не ціни в реальному часі.`:'Авторські подарунки не мають ринкової ціни і не обмінюються на монети.'} Шанси разом 100%.</p></details>
+    </article>`;
+  }
+  function selectCase(id){
+    if(!getCase(id))return;
+    catalogScroll=window.scrollY;classicOpen=Boolean(document.querySelector('.classic-cases')?.open);
+    caseId=id;caseScreen=true;lootMode='telegram';render();window.scrollTo(0,0);
+    $('case-title').focus({preventScroll:true});feedback('light');
+  }
+  function closeCaseRoom(){
+    if(!caseScreen)return;
+    caseScreen=false;render();window.scrollTo(0,catalogScroll);
+    document.querySelector(`[data-case="${caseId}"]`)?.focus({preventScroll:true});
+  }
   function giftCard(x,mode,selected=false){const r=rarity[x.tier], exchangeable=x.value>0;let content=`<div class="gift-icon">${giftArt(x)}</div><div class="gift-name">${h(giftName(x))}</div><div class="gift-rarity">${r.name}</div><div class="gift-value">${exchangeable?coins(x.value):'Без ринкової ціни'}</div>${floor(x,mode==='inventory')}${giftStory(x)?`<p class="gift-story">${h(giftStory(x))}</p>`:''}`;const style=`--tint:${r.tint};--glow:${r.glow}`;return mode==='inventory'?`<div class="gift" style="${style}">${content}${exchangeable?`<button class="secondary" data-sell="${h(x.id)}">Обміняти на монети</button>`:''}</div>`:`<button class="gift pick ${selected?'selected':''}" style="${style}" data-${mode}="${h(x.id)}" aria-pressed="${selected}">${content}</button>`;}
   function empty(){return `<div class="empty"><b>🎁</b><p>Тут поки немає подарунків. Відкрий кейс, щоб почати.</p><button class="secondary" data-tab="cases">До кейсів</button></div>`;}
   function renderInventory(){let total=state.gifts.reduce((a,x)=>a+x.value,0);return `<div class="page-head"><h1>Інвентар</h1><p>Твоя колекція демоподарунків</p></div><section class="panel"><div class="stats"><div><div class="muted">Колекція в ігрових монетах</div><strong>${coins(total)}</strong></div><div class="muted">${state.gifts.length} шт.</div></div><button class="primary" data-action="withdraw">Вивести подарунки ↗</button><p class="hint">Кнопка для зв’язку. Реального виводу немає.</p></section><div class="gift-grid">${state.gifts.map(x=>giftCard(x,'inventory')).join('')}</div>${state.gifts.length?'':`<section class="panel">${empty()}</section>`}`;}
@@ -125,16 +173,59 @@
     return `<div class="page-head"><h1>Контракт</h1><p>Об’єднай три подарунки в один випадковий.</p></div><section class="panel"><div class="stats"><div><div class="muted">Обрано ${chosen.length} / 3</div><strong>${coins(total)}</strong></div><span style="font-size:30px">📜</span></div><div class="option-list">${options.map(({target,points})=>`<div class="option"><span>${h(giftName(target))} · ${chance(points)}</span><strong>${coins(target.value)}</strong></div>`).join('')}</div><button class="primary" data-action="contract" ${options.length?'':'disabled'}>Створити контракт</button><p class="hint">Після вибору трьох подарунків побачиш можливі результати. Їхня вартість розрахована за цінами Getgems.</p></section><div class="section-title"><h3>Обери 3 подарунки з ціною Getgems</h3></div>${tradable.length?`<div class="gift-grid">${tradable.map(x=>giftCard(x,'contract',contractIds.includes(x.id))).join('')}</div>`:`<section class="panel"><p class="muted">Немає подарунків із ринковою ціною.</p><button class="secondary" data-tab="cases">До кейсів</button></section>`}`;
   }
   function renderMarket(){return `<div class="page-head"><h1>Ринок подарунків</h1><p>${telegramGifts.length} колекцій Telegram · ціни станом на ${MARKET_DATE}</p></div><section class="panel market-method"><p>Показано найдешевшу пропозицію в кожній колекції на <a class="link" href="https://getgems.io/top-gifts" target="_blank" rel="noopener noreferrer" data-external>Getgems ↗</a>, а не середню ціну продажів. Ціни змінюються. Цей знімок використовується для шансів і оцінки подарунків у монетах, а не для покупок.</p><p class="muted">Ціни показані в GRAM, як на Getgems. У демо 1 GRAM відповідає 100 ігровим монетам. Це не справжній курс обміну. На картці — оригінальне прев’ю одного екземпляра, не обов’язково найдешевшого.</p></section><div class="market-grid">${telegramGifts.map(m=>`<article class="market-card">${giftArt(m,m.name)}<div class="gift-name">${h(m.name)}</div>${floor(m)}<div class="gift-value">${coins(coinsForAsset(m.asset))}</div>${originalLink(m)}</article>`).join('')}</div>`;}
-  function render(){updateHeader();$('view').innerHTML=({cases:renderCases,inventory:renderInventory,upgrade:renderUpgrade,contract:renderContract,market:renderMarket})[tab]();}
-  function go(next){if(!['cases','inventory','upgrade','contract','market'].includes(next)||busy)return;tab=next;render();window.scrollTo(0,0);}
-  function modal(html){$('modal-body').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
-  function result(item,title='Твій новий подарунок!',extra='Подарунок додано в інвентар.'){feedback('success');modal(`<div class="big">${giftArt(item)}</div><div class="eyebrow">ДЕМО · ${rarity[item.tier].name.toUpperCase()}</div><h2 id="modal-title">${h(giftName(item))}</h2><p>${h(title)}${item.value?` · ${coins(item.value)}`:''}<br>${h(extra)}</p>${giftStory(item)?`<p class="result-story">${h(giftStory(item))}</p>`:''}${floor(item)}${originalLink(item)}<div class="row"><button class="secondary" data-action="close">Далі</button><button class="primary" data-action="to-inventory">До інвентаря</button></div>`);}
+  function render(){updateHeader();$('view').innerHTML=({cases:caseScreen?renderCaseRoom:renderCases,inventory:renderInventory,upgrade:renderUpgrade,contract:renderContract,market:renderMarket})[tab]();}
+  function go(next){if(!['cases','inventory','upgrade','contract','market'].includes(next)||busy)return;if(next==='cases'&&tab==='cases'&&caseScreen){closeCaseRoom();return;}tab=next;caseScreen=false;render();window.scrollTo(0,0);}
+  function modal(html,isDrop=false){const box=$('modal');box.classList.toggle('prize-modal',isDrop);if(isDrop)box.style.cssText=sceneTheme(activeCase());else box.removeAttribute('style');$('modal-body').innerHTML=html;if(!box.open)box.showModal();}
+  function result(item,title='Твій новий подарунок!',extra='Подарунок додано в інвентар.',isDrop=false){
+    feedback('success');
+    const sparks=isDrop?`<div class="prize-sparks" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i style="--ray:${i*30}deg;--delay:${(i%3)*32}ms"></i>`).join('')}</div>`:'';
+    modal(`<div class="big ${isDrop?'prize-stage':''}">${sparks}<div class="${isDrop?'prize-drop':''}">${giftArt(item)}</div>${isDrop?'<div class="prize-stand" aria-hidden="true"></div>':''}</div><div class="eyebrow">ДЕМО · ${rarity[item.tier].name.toUpperCase()}</div><h2 id="modal-title">${h(giftName(item))}</h2><p>${h(title)}${item.value?` · ${coins(item.value)}`:''}<br>${h(extra)}</p>${giftStory(item)?`<p class="result-story">${h(giftStory(item))}</p>`:''}${floor(item)}${originalLink(item)}<div class="row"><button class="secondary" type="button" data-action="close" autofocus>Далі</button><button class="primary" type="button" data-action="to-inventory">До інвентаря</button></div>`,isDrop);
+  }
   function remove(ids){state.gifts=state.gifts.filter(x=>!ids.includes(x.id));if(ids.includes(upgradeId))upgradeId=null;contractIds=contractIds.filter(id=>!ids.includes(id));}
-  function openCase(){if(busy||tab!=='cases')return;const c=activeCase(), roll=openCaseWithCoins(caseId,state.balance,lootMode);if(!roll.ok){toast('Недостатньо монет');return;}busy=true;const prize=marketGift(roll.prize.asset,roll.prize.tier);state.balance=roll.balance;const item=addGift(prize);save();updateHeader();feedback('medium');
-    // Результат зберігається одразу, а рулетка тільки відображає його.
-    document.querySelectorAll('button[data-tab],button[data-case],button[data-loot],button[data-action="open"],button[data-action="reset"]').forEach(b=>b.disabled=true);
-    $('roll-notice').textContent='Крутимо…';const track=$('track'), reel=$('roulette');const list=Array.from({length:31},()=>weighted(c.gifts,c.weights));const winIndex=26;list[winIndex]=prize;track.innerHTML=list.map(tile).join('');track.style.transition='none';track.style.transform='translateX(0px)';const target=reel.clientWidth/2-(winIndex*90+41.5);track.getBoundingClientRect();const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?30:2600;track.style.transition=`transform ${duration}ms cubic-bezier(.12,.72,.15,1)`;track.style.transform=`translateX(${target}px)`;
-    setTimeout(()=>{busy=false;document.querySelectorAll('button[data-tab],button[data-action="reset"]').forEach(b=>b.disabled=false);render();result(item);},duration+70);
+  const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
+  const shift = x => `translate3d(${x}px,0,0)`;
+  async function openCase(){
+    if(busy||tab!=='cases'||!caseScreen)return;
+    const c=activeCase(), roll=openCaseWithCoins(caseId,state.balance,lootMode);
+    if(!roll.ok){toast('Недостатньо монет');return;}
+    busy=true;
+    const prize=marketGift(roll.prize.asset,roll.prize.tier);
+    // Випадіння і списання фіксуються один раз, до декоративної анімації.
+    state.balance=roll.balance;
+    const item=addGift(prize);save();updateHeader();feedback('medium');
+    const room=$('case-panel'), note=$('roll-notice'), reel=$('roulette'), track=$('track');
+    const controls=[...document.querySelectorAll('button[data-tab],button[data-loot],button[data-action="open"],button[data-action="case-back"],button[data-action="reset"]')].filter(b=>!b.disabled);
+    controls.forEach(b=>b.disabled=true);
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let winner;
+    try{
+      room.classList.remove('settled');room.classList.add('opening');
+      note.textContent='Кейс відкривається…';
+      const tape=Array.from({length:34},()=>weighted(c.gifts,c.weights));
+      const stopAt=27;tape[stopAt]=prize;
+      track.style.transform=shift(0);track.innerHTML=tape.map(tile).join('');winner=track.children[stopAt];
+      const target=()=>reel.clientWidth/2-(winner.offsetLeft+winner.offsetWidth/2);
+      if(!reduced){
+        await pause(470);
+        note.textContent='Рулетка крутиться…';reel.classList.add('spinning');
+        const x=target();
+        if(track.animate){
+          const motion=track.animate([{transform:shift(0)},{transform:shift(x)}],{duration:3150,easing:'cubic-bezier(.10,.71,.12,1)',fill:'forwards'});
+          try{await Promise.race([motion.finished,pause(3350)]);}finally{motion.cancel();}
+        }else{
+          track.style.transition='transform 3150ms cubic-bezier(.10,.71,.12,1)';track.getBoundingClientRect();track.style.transform=shift(x);await pause(3200);track.style.transition='';
+        }
+      }
+      track.style.transform=shift(target());reel.classList.remove('spinning');
+      winner.classList.add('tile-winner');room.classList.add('settled');
+      note.textContent=`Випав подарунок: ${giftName(item)}`;
+      if(!reduced)await pause(470);
+    }catch(error){console.warn('GiftPanda: animation skipped',error);}
+    finally{
+      busy=false;room.classList.remove('opening');reel.classList.remove('spinning');controls.forEach(b=>b.disabled=false);
+      room.querySelector('[data-action="open"]').disabled=state.balance<c.price;
+      result(item,'Твій новий подарунок!','Подарунок додано в інвентар.',true);
+    }
   }
   function sell(id){const x=state.gifts.find(g=>g.id===id);if(!x)return;const sale=exchangeGiftForCoins(x.asset,state.balance);if(!sale.ok)return;remove([id]);state.balance=sale.balance;save();render();feedback('light');toast('Обмін: +'+fmt(sale.coins)+' монет');}
   function doUpgrade(){
@@ -149,8 +240,8 @@
   }
   function withdraw(){const username=WITHDRAW_USERNAME.trim().replace(/^@/,'');if(/^[A-Za-z0-9_]{5,32}$/.test(username)){const url='https://t.me/'+username;const tg=window.Telegram?.WebApp;if(tg?.initData&&tg.openTelegramLink){try{tg.openTelegramLink(url);return;}catch(e){}}window.open(url,'_blank','noopener,noreferrer');}else modal(`<div class="big">✉️</div><h2 id="modal-title">Вивід подарунків</h2><p>Демонстраційний режим. Тут буде перехід у Telegram до власника гри, коли додасться його username. Реальні подарунки не виводяться.</p><button class="primary" data-action="close">Зрозуміло</button>`);}
   document.addEventListener('click',e=>{const link=e.target.closest('a[data-external]'), tg=window.Telegram?.WebApp;if(link&&tg?.initData){try{if(link.hostname==='t.me'&&tg.openTelegramLink){e.preventDefault();tg.openTelegramLink(link.href);return;}if(tg.openLink){e.preventDefault();tg.openLink(link.href);return;}}catch(_){window.open(link.href,'_blank','noopener,noreferrer');return;}}const b=e.target.closest('button');if(!b||b.disabled||busy)return;const d=b.dataset;
-    if(d.tab){go(d.tab);return;}if(d.loot){const current=cases.find(c=>c.id===caseId);if(!current.fantasy||!['telegram','fantasy'].includes(d.loot))return;lootMode=d.loot;render();document.querySelector('[data-loot="'+lootMode+'"]').focus({preventScroll:true});return;}if(d.case){caseId=d.case;lootMode='telegram';render();feedback('light');$('case-panel').scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}if(d.sell){sell(d.sell);return;}if(d.upgrade){upgradeId=upgradeId===d.upgrade?null:d.upgrade;targetIndex=0;render();return;}if(d.target!==undefined){targetIndex=Number(d.target);render();return;}if(d.contract){if(contractIds.includes(d.contract))contractIds=contractIds.filter(id=>id!==d.contract);else if(contractIds.length<3)contractIds.push(d.contract);else{toast('Можна обрати лише 3 подарунки');return;}render();return;}
-    switch(d.action){case 'open':openCase();break;case 'upgrade':doUpgrade();break;case 'contract':doContract();break;case 'withdraw':withdraw();break;case 'close':$('modal').close();break;case 'to-inventory':$('modal').close();go('inventory');break;case 'reset':modal(`<div class="big">↻</div><h2 id="modal-title">Почати спочатку?</h2><p>Колекція очиститься, а баланс знову буде ${coins(START_BALANCE)}.</p><div class="row"><button class="secondary" data-action="close">Назад</button><button class="primary" data-action="reset-confirm">Скинути</button></div>`);break;case 'reset-confirm':state=fresh();caseId=DEFAULT_CASE;lootMode='telegram';upgradeId=null;targetIndex=0;contractIds=[];save();$('modal').close();go('cases');toast('Демогру скинуто');break;}
+    if(d.tab){go(d.tab);return;}if(d.loot){const current=cases.find(c=>c.id===caseId);if(!current.fantasy||!['telegram','fantasy'].includes(d.loot))return;lootMode=d.loot;render();document.querySelector('[data-loot="'+lootMode+'"]').focus({preventScroll:true});return;}if(d.case){selectCase(d.case);return;}if(d.sell){sell(d.sell);return;}if(d.upgrade){upgradeId=upgradeId===d.upgrade?null:d.upgrade;targetIndex=0;render();return;}if(d.target!==undefined){targetIndex=Number(d.target);render();return;}if(d.contract){if(contractIds.includes(d.contract))contractIds=contractIds.filter(id=>id!==d.contract);else if(contractIds.length<3)contractIds.push(d.contract);else{toast('Можна обрати лише 3 подарунки');return;}render();return;}
+    switch(d.action){case 'case-back':closeCaseRoom();break;case 'open':openCase();break;case 'upgrade':doUpgrade();break;case 'contract':doContract();break;case 'withdraw':withdraw();break;case 'close':$('modal').close();break;case 'to-inventory':$('modal').close();go('inventory');break;case 'reset':modal(`<div class="big">↻</div><h2 id="modal-title">Почати спочатку?</h2><p>Колекція очиститься, а баланс знову буде ${coins(START_BALANCE)}.</p><div class="row"><button class="secondary" data-action="close">Назад</button><button class="primary" data-action="reset-confirm">Скинути</button></div>`);break;case 'reset-confirm':state=fresh();caseId=DEFAULT_CASE;lootMode='telegram';caseScreen=false;catalogScroll=0;classicOpen=false;upgradeId=null;targetIndex=0;contractIds=[];save();$('modal').close();go('cases');toast('Демогру скинуто');break;}
   });
   window.addEventListener('DOMContentLoaded',()=>{try{const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();tg?.setHeaderColor('#0d0d17');tg?.setBackgroundColor('#0d0d17');tg?.setBottomBarColor('#151420');}catch(e){}});
   render();
